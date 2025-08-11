@@ -1,0 +1,27 @@
+#!ipxe
+set version ${harvester_version}
+
+
+kernel https://releases.rancher.com/harvester/$${version}/harvester-$${version}-vmlinuz-amd64 ip=dhcp rd.cos.disable rd.noverifyssl net.ifnames=1 \
+  root=live:https://releases.rancher.com/harvester/$${version}/harvester-$${version}-rootfs-amd64.squashfs \
+  console=ttyS1,115200n8 \
+  harvester.install.automatic=true \
+  harvester.install.skipchecks=true \
+  harvester.os.hostname=${hostname} \
+  harvester.os.ssh_authorized_key=${public_key} \
+  harvester.os.password=${ssh_password} \
+  harvester.os.ntp_servers=0.suse.pool.ntp.org \
+  harvester.os.ntp_servers=1.suse.pool.ntp.org \
+  harvester.os.dns_nameservers=8.8.8.8 \
+  harvester.install.mode=create \
+  harvester.token=${ token } \
+  harvester.scheme_version=1 \
+  harvester.install.management_interface.method=dhcp \
+  harvester.install.management_interface.interfaces.name=eth0 \
+  harvester.install.device=/dev/nvme0n1 \
+  harvester.install.iso_url=https://releases.rancher.com/harvester/$${version}/harvester-$${version}-amd64.iso \
+  harvester.install.tty=ttyS1,115200n8 \
+  harvester.install.vip=${harvester_vip} \
+  harvester.install.vip_mode=static
+initrd https://releases.rancher.com/harvester/$${version}/harvester-$${version}-initrd-amd64
+boot
