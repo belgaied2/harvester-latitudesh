@@ -11,19 +11,12 @@ locals {
     public_key = var.ssh_public_key
     hostname = "${var.hostname_prefix}-${i+2}"
     ssh_password = var.ssh_password
-    harvester_vip = var.harvester_vip
+    harvester_vip = latitudesh_server.create_server.primary_ipv4
     harvester_version = var.harvester_version
     token = var.token
 
   })]
 }
-
-resource "latitudesh_ssh_key" "macoskey" {
-  name = "MacOSKey"
-  public_key = var.ssh_public_key
-  
-}
-
 
 resource "latitudesh_server" "create_server" {
 
@@ -38,6 +31,19 @@ resource "latitudesh_server" "create_server" {
   # ipxe_url         = var.ipxe_url
   #billing = "hourly"
   
+}
+
+data "http" "create_server_mgmt_mac" {
+  url = "https://api.latitude.sh/servers/${latitudesh_server.create_server.id}"
+  request_headers = {
+    Authorization = "Bearer ${var.latitudesh_auth_token}"
+    Accept = "application/vnd.api+json"
+    Content-Type = "application/vnd.api+json"
+  }
+}
+
+locals {
+  mac_address = jsondecode(data.http.create_server_mgmt_mac.body).data.attributes.interfaces[0].mac_address
 }
 
 resource "latitudesh_server" "join_servers" {
@@ -78,7 +84,7 @@ data "http" "create_oob" {
     data = {
       type = "out_of_band"
       attributes = {
-        ssh_key_id = latitudesh_ssh_key.macoskey.id
+        ssh_key_id = var.ssh_key_id
       }
     }
   })
@@ -100,7 +106,7 @@ resource "time_sleep" "wait_for_oob" {
   lifecycle {
     precondition {
       condition = contains([200, 201, 204], data.http.create_oob[count.index].status_code)
-      error_message = "Out of band connection creation failed for server ${latitudesh_server.server[count.index].hostname}"
+      error_message = "Out of band connection creation failed for server ${count.index == 0 ? latitudesh_server.create_server.hostname : latitudesh_server.join_servers[count.index - 1].hostname}. Status code: ${data.http.create_oob[count.index].status_code}"
     }
   }
 
@@ -109,7 +115,7 @@ resource "time_sleep" "wait_for_oob" {
 data "http" "get_oob_info" {
   count = var.node_count
 
-  url = "https://api.latitude.sh/servers/${latitudesh_server.server[count.index].id}/out_of_band_connection"
+  url = "https://api.latitude.sh/servers/${count.index == 0 ? latitudesh_server.create_server.id : latitudesh_server.join_servers[count.index - 1].id}/out_of_band_connection"
   request_headers = {
     Authorization = "Bearer ${var.latitudesh_auth_token}"
     Accept = "application/vnd.api+json"
@@ -118,10 +124,5 @@ data "http" "get_oob_info" {
   method = "GET"
 
   depends_on = [ time_sleep.wait_for_oob ]
-  
-}
-
-output "out_of_band_connection" {
-  value = [ for i in range(var.node_count) : data.http.get_oob_info[i].response_body ]
   
 }

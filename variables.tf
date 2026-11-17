@@ -8,10 +8,11 @@ variable "project_id" {
   description = "Project ID (in Lattitude.sh) to use for the Harvester nodes"
 }
 
-# variable "region_id" {
-#   type = string
-#   description = "Region (in Lattitude.sh) to use for the Harvester nodes"
-# }
+variable "ssh_key_id" {
+  type = string
+  description = "SSH key ID to use for the Harvester nodes"
+  
+}
 
 variable "site_id" {
   type = string

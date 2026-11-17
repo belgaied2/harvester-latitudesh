@@ -1,0 +1,11 @@
+#!ipxe
+set version ${harvester_version}
+set base-url https://releases.rancher.com/harvester/$${version}
+
+kernel $${base-url}/harvester-$${version}-vmlinuz-amd64 ip=dhcp rd.cos.disable rd.noverifyssl net.ifnames=1 \
+  root=live:$${base-url}/harvester-$${version}-rootfs-amd64.squashfs \
+  console=tty1 \
+  harvester.install.automatic=true \
+  harvester.install.config_url=https://raw.githubusercontent.com/belgaied2/harvester-configs/refs/heads/main/latittudesh/create-$${version}.yaml
+initrd $${base-url}/harvester-$${version}-initrd-amd64
+boot
