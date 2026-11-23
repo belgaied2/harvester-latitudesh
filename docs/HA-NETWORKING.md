@@ -61,6 +61,28 @@ The installer renders `bond_options` into an NM keyfile `[bond]` section verbati
 
 Join nodes use `harvester.server_url=https://<vip>:443`, which is reachable because all nodes share the segment. The VIP wait gate will work as written.
 
+## Install test on the bonded server
+
+The same `f4.metal.small` was reinstalled with the Harvester v1.9.1 installer, using MAC addresses instead of names:
+
+```
+harvester.install.management_interface.interfaces=hwAddr:02:00:00:00:00:01
+harvester.install.management_interface.interfaces=hwAddr:02:00:00:00:00:02
+```
+
+Result:
+
+- The kernel named the ports **`enp1s0f0` and `enp1s0f1`**, not `eno1`/`eno2`. Latitude's netplan `set-name` is why Ubuntu shows `eno*`; the installer resolved the MACs to the kernel names itself.
+- `mgmt-bo` came up as `802.3ad`, `layer3+4`, MII up, with `mgmt-br` on top holding `198.51.100.52/29` from DHCP.
+- Node Ready in about 9 minutes from the reinstall returning.
+- kube-vip bound the VIP `198.51.100.54/32` to `mgmt-br` and it answered `302` on `/` from the internet.
+
+A first attempt with `harvester.install.automatic=false` (interactive, nothing installed) ended in `failed_deployment`, so do not use the interactive mode on a bonded server for bring-up. A real unattended install works.
+
+## Choosing the VIP address
+
+Every public network size allocates all usable addresses to servers: `/29` is 3 servers, `/28` is 11. There is no address set aside for a VIP. With three nodes on a `/28`, DHCP will hand out the low addresses, so taking the last usable address of the block as the VIP works in practice. Verify after the apply that no server received it, and for a long-lived cluster ask support to reserve it.
+
 ## Cost
 
 Three `f4.metal.small` in TOR at $1.09/h plus a `/28` at $64/mo is about **$3.36/hour**. Four hours is roughly $13.50.
