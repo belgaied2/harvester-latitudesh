@@ -1,0 +1,155 @@
+# Harvester on Latitude.sh
+
+Terraform that buys bare-metal servers on [Latitude.sh](https://www.latitude.sh/) and installs Harvester over iPXE, unattended. Written against Harvester v1.9.0 and v1.9.1 and the Latitude Terraform provider v4.8.0, November 2026.
+
+## Status
+
+`terraform validate` and `terraform plan` pass, and the rendered boot scripts match the v1.9 kernel parameters. I have not spent the money on a full run since the v1.9 update, so two things are unproven:
+
+- whether Latitude's iPXE path hands the kernel to the installer in UEFI mode (see the next section)
+- whether a free IPv4 for the VIP exists in the same subnet as the nodes
+
+Everything else here comes from the v1.9 installer source and the v1.9 documentation.
+
+## Harvester v1.9 refuses legacy BIOS
+
+Harvester 1.8 made UEFI mandatory for new PXE installs, and v1.9 enforces it in code. `addInstallPanel` runs the BIOS preflight check before it reads any configuration and returns when `/sys/firmware/efi` is missing. The console shows:
+
+```
+Legacy BIOS systems are no longer supported. Please reconfigure the system to use UEFI prior to installation.
+```
+
+`harvester.install.skipchecks=true` does not bypass this. It only silences the CPU, memory and disk warnings.
+
+Before burning an hour on an install, watch the first boot on the out-of-band console. If the installer stops with that message, reboot into firmware setup from the same console (DEL or ESC during POST), set boot mode to UEFI, disable CSM, save, and let the server reinstall. Hardware with no UEFI option cannot run Harvester 1.8 or later. Pin `harvester_version = "v1.7.x"` for those machines.
+
+## What it builds
+
+```
+latitudesh_plan            resolve the plan name to a slug
+latitudesh_server.create   node 1, iPXE script with install.mode=create
+terraform_data.wait       poll the VIP until node 1 answers
+latitudesh_server.join[]   nodes 2..N, install.mode=join against the VIP
+latitudesh_virtual_network + vlan_assignment   private network for VM traffic
+terraform_data.oob[]       out-of-band serial console per node
+```
+
+Each node gets one iPXE script rendered by Terraform. The script carries the Harvester kernel, initrd, root filesystem and ISO URLs plus every installer setting, so the cluster needs no config server, no TFTP tree and no DHCP customisation. The script holds the cluster token and the node password, which is why Terraform marks it sensitive and hides it from plan output.
+
+## Requirements
+
+| Item | Detail |
+|---|---|
+| Harvester hardware minimum | 8 vCPU, 32 GiB RAM, 250 GiB disk for testing; 16 vCPU and 64 GiB for production |
+| Latitude plan | One that meets the above. Plan slugs and stock change, so check the dashboard. `f4.metal.small` (12 cores, 96 GiB, 2 × 960 GB NVMe) was $0.55/h in November 2026, the cheapest metal that clears 8 cores. |
+| Nodes | 1 or 3. Three gives HA and an etcd majority. |
+| VIP | A free IPv4 in the same subnet as the nodes. Confirm with Latitude that you can claim it. |
+| UEFI | Required. See above. |
+| Local tools | Terraform 1.6 or later, `curl`, `bash` |
+| Latitude API token | Stored in the Keychain, passed as `TF_VAR_latitudesh_auth_token` |
+
+## Quick start
+
+```sh
+# Token from the Keychain, never from a file
+export TF_VAR_latitudesh_auth_token="$(security find-generic-password -s latitudesh -w)"
+
+cp terraform.tfvars.example terraform.tfvars
+$EDITOR terraform.tfvars      # project, site, plan, keys, VIP, token
+terraform init
+terraform plan
+terraform apply
+```
+
+The password for the `rancher` user is required because Latitude's out-of-band console is a serial login: you need it to get a shell when an install fails. A SHA-512 hash from `openssl passwd -6` is accepted.
+
+### First run: discover the NIC name
+
+The installer needs the Linux name of the management NIC, and no API reports it. Leave `management_interface_name` empty for the first boot. Terraform then renders the script with `harvester.install.automatic=false`, the installer starts in its TUI, and you can read the name on the console:
+
+```sh
+ip -br link
+```
+
+Set `management_interface_name`, set `allow_reinstall = true`, and apply again. From then on the install runs unattended. Expect the first node to take 20 to 40 minutes; the join nodes start on their own once the VIP answers.
+
+## Variables
+
+| Variable | Default | Notes |
+|---|---|---|
+| `latitudesh_auth_token` | none | Sensitive. Pass through the environment. |
+| `project_id`, `site_id` | none | Project and site slug, for example `AMS`. |
+| `latitudesh_plan_name` | none | Plan name, for example `c3.large.x86`. |
+| `hostname_prefix` | none | Node N is `<prefix>-N`. 28 characters maximum. |
+| `node_count` | 3 | 1, 3, 5 or 7. |
+| `harvester_version` | `v1.9.1` | Must exist under `releases.rancher.com/harvester/`. |
+| `harvester_vip` | none | Free IPv4 in the node subnet. |
+| `token` | none | Cluster join token. `openssl rand -hex 32`. |
+| `ssh_key_id` | none | Latitude SSH key used for the out-of-band console. |
+| `ssh_public_keys` | none | Keys for `rancher`. No trailing comment, because the key travels on the kernel command line. |
+| `ssh_password` | none | `rancher` password, used by the serial console. |
+| `management_interface_name` | `""` | Empty means interactive install, for discovery. |
+| `install_device` | `/dev/sda` | The disk the installer wipes. NVMe-only plans such as `f4.metal.small` need `/dev/nvme0n1`. |
+| `data_disk` | `""` | Optional second disk for VM data. |
+| `serial_console` | `ttyS0` | Latitude documents SOL on `ttyS0`. Try `ttyS1` if the console stays blank. |
+| `install_skipchecks` | `true` | Skips the CPU, memory and disk preflight. Does not skip the UEFI check. |
+| `install_automatic` | `true` | Forced off when the interface name is empty. |
+| `allow_reinstall` | `false` | Off means a template change fails the plan instead of wiping a running cluster. |
+| `enable_oob` | `true` | Serial console per node. |
+| `cluster_wait_timeout_seconds` | `2700` | How long node 1 has to answer on the VIP. |
+| `boot_artifacts_base_url` | `""` | Point at an HTTP mirror if the iPXE build cannot do HTTPS. |
+
+## Troubleshooting
+
+**Installer stops with `Legacy BIOS systems are no longer supported`**
+The firmware boots in BIOS mode. Change it to UEFI in firmware setup through the out-of-band console, then reinstall. No kernel argument works around this.
+
+**Serial console stays blank**
+The kernel logs to `console=ttyS0` by default here. Some IPMI implementations present SOL as `ttyS1`: set `serial_console = "ttyS1"` and reapply with `allow_reinstall = true`. Hit Enter in the console first, some BMCs keep the session quiet until then. The kernel also writes to `tty1`, so the graphical Remote Access console in the Latitude dashboard shows the same output when the serial side is misconfigured.
+
+**iPXE fails at the kernel line**
+If it reports `Connection refused`, `Operation not permitted` or a TLS error on `https://releases.rancher.com`, the iPXE build on that hardware has no HTTPS support. Mirror the four files (`vmlinuz-amd64`, `initrd-amd64`, `rootfs-amd64.squashfs`, `amd64.iso`) over HTTP and set `boot_artifacts_base_url` to that directory.
+
+**Installer reports the device is not found**
+`install_device` does not match the disk layout. Boot once with `install_debug = true` and read `lsblk` from the installer console. Plans with NVMe usually need `/dev/nvme0n1`.
+
+**Installer asks for the interface instead of running**
+`management_interface_name` is still empty. That is the discovery path on purpose. Run `ip -br link` and set it.
+
+**Join nodes fail with a connection error**
+The wait script did not see the VIP answer within `cluster_wait_timeout_seconds`. Check node 1's console and `/var/log/console.log`, then apply again. A failed wait taints the gate, so the next apply retries it rather than deploying join nodes.
+
+**`terraform apply` fails on an iPXE change**
+That is `allow_reinstall = false` doing its job. Set it to `true` for the duration of the test, then set it back.
+
+## Cost
+
+Bare metal bills by the hour and there is no free tier. Three `f4.metal.small` nodes cost **$1.65/hour** at the November 2026 price, so a four-hour run costs about $6.60 and a forgotten cluster costs $40 a day.
+
+```sh
+terraform destroy
+```
+
+Confirm the project shows zero servers in the Latitude dashboard afterwards. `terraform destroy` removes servers, the virtual network and the VLAN assignments.
+
+## Security
+
+- The API token sat in a commented line in `provider.tf` in the first commit. **Rotate it in the Latitude console** before making this repository public; editing the file does not remove it from history.
+- State contains the Latitude token, the cluster token, the node password and the rendered iPXE scripts. Keep it off git, and use the encrypted backend in `versions.tf` for anything long-lived.
+- The cluster VIP is on a public address. Restrict access to the Harvester UI and the join port at the firewall if the cluster is not a throwaway.
+
+## File layout
+
+```
+versions.tf        provider pins, backend example
+provider.tf        Latitude provider
+variables.tf       inputs and validation
+data.tf            plan lookup
+locals.tf          kernel arguments and iPXE rendering
+main.tf            servers
+networking.tf      private network and VLAN assignments
+bootstrap.tf       VIP wait and out-of-band consoles
+outputs.tf         URLs, node addresses, console commands
+ipxe/              the boot script template
+scripts/           VIP wait and out-of-band helpers
+```

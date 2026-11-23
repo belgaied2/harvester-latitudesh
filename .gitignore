@@ -1,15 +1,19 @@
-/**/.terraform*
-terraform.*
-ipxe/v*
-
-# Terraform state and secrets
+# Terraform
 .terraform/
+.terraform.lock.hcl.bak
 *.tfstate
 *.tfstate.*
+*.tfplan
 *.tfvars
 *.auto.tfvars
+crash.log
+
+# Secrets
 .env
 *.pem
+*.key
 id_rsa
 *kubeconfig
-*.key
+
+# Harvester boot artifacts, if someone mirrors them locally
+ipxe/v*/

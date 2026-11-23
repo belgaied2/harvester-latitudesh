@@ -1,13 +1,38 @@
-output "out_of_band_connection" {
-  value = [ for i in range(var.node_count) : data.http.get_oob_info[i].response_body ]
-  
+locals {
+  oob_attributes = [
+    for d in data.http.oob_info : jsondecode(d.response_body).data.attributes
+  ]
 }
 
-output "create_server_ipv4" {
-  value = latitudesh_server.create_server.primary_ipv4
-  
+output "harvester_url" {
+  description = "Harvester UI, reachable once the first node finishes installing."
+  value       = "https://${var.harvester_vip}"
 }
 
-output "create_server_mgmt_mac" {
-  value = local.mac_address
+output "harvester_vip" {
+  description = "Cluster VIP. Join nodes were pointed at https://<vip>:443."
+  value       = var.harvester_vip
+}
+
+output "nodes" {
+  description = "Per-node ID, public IPv4 and network interfaces as reported by Latitude."
+  value = {
+    for i, host in local.node_hostnames : host => {
+      id         = local.node_ids[i]
+      ipv4       = i == 0 ? latitudesh_server.create_server.primary_ipv4 : latitudesh_server.join_servers[i - 1].primary_ipv4
+      interfaces = i == 0 ? latitudesh_server.create_server.interfaces : latitudesh_server.join_servers[i - 1].interfaces
+    }
+  }
+}
+
+output "console_commands" {
+  description = "Out-of-band serial console for each node. Run the command, then hit Enter for a login prompt."
+  value = {
+    for i, host in local.node_hostnames : host => var.enable_oob ? format(
+      "ssh %s@%s -p %s",
+      try(local.oob_attributes[i].username, "root"),
+      try(local.oob_attributes[i].access_ip, "pending"),
+      try(local.oob_attributes[i].port, "2222"),
+    ) : "out-of-band console disabled"
+  }
 }

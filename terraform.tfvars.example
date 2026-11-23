@@ -1,0 +1,32 @@
+# Copy to terraform.tfvars and fill in. Never commit the result.
+
+# Latitude.sh
+project_id           = "proj_xxxxxxxxxxxx"
+site_id              = "AMS"
+latitudesh_plan_name = "f4.metal.small"
+ssh_key_id           = "ssh_xxxxxxxxxxxx"
+
+# The token comes from the environment, not this file:
+#   export TF_VAR_latitudesh_auth_token="$(security find-generic-password -s latitudesh -w)"
+
+# Cluster
+hostname_prefix   = "harv"
+node_count        = 3
+harvester_version = "v1.9.1"
+harvester_vip     = "203.0.113.10" # free IPv4 in the node subnet
+token             = "change-me-openssl-rand-hex-32"
+
+# Node access. Keep keys free of trailing comments: they travel on the kernel
+# command line, and the installer parses that line by whitespace.
+ssh_public_keys = [
+  "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA...",
+]
+ssh_password = "change-me" # also used for the serial console login
+
+# Installer. Leave the interface name empty for the first boot, read it from
+# `ip -br link` on the installer console, then set it and reapply.
+management_interface_name = ""
+install_device            = "/dev/nvme0n1"
+serial_console            = "ttyS0"
+install_skipchecks        = true
+install_debug             = false

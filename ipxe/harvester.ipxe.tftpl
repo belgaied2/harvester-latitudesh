@@ -1,0 +1,12 @@
+#!ipxe
+
+# Rendered by Terraform with templatefile(): base_url, version and kernel_args
+# are substituted before the script is handed to Latitude. There are no
+# iPXE-side variables left, so each interpolation below is Terraform's.
+
+dhcp
+
+kernel ${base_url}/harvester-${version}-vmlinuz-amd64 \
+  ${kernel_args}
+initrd ${base_url}/harvester-${version}-initrd-amd64
+boot
