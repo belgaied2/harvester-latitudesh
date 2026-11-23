@@ -46,6 +46,7 @@ Each node gets one iPXE script rendered by Terraform. The script carries the Har
 | VIP | A free IPv4 in the same subnet as the nodes. Confirm with Latitude that you can claim it. |
 | UEFI | Required. See above. |
 | Local tools | Terraform 1.6 or later, `curl`, `bash` |
+| State | HCP Terraform workspace `your-org/harvester-latitudesh`, Local execution mode |
 | Latitude API token | Stored in the Keychain, passed as `TF_VAR_latitudesh_auth_token` |
 
 ## Quick start
@@ -72,6 +73,21 @@ ip -br link
 ```
 
 Set `management_interface_name`, set `allow_reinstall = true`, and apply again. From then on the install runs unattended. Expect the first node to take 20 to 40 minutes; the join nodes start on their own once the VIP answers.
+
+## State
+
+State lives in the HCP Terraform workspace `your-org/harvester-latitudesh`. The workspace runs in Local execution mode, so `terraform plan` and `terraform apply` execute on your machine and only state, locking and history go to HCP Terraform. The 45-minute VIP wait and both shell provisioners stay in your terminal, where you can watch them.
+
+```sh
+terraform login    # once per machine
+terraform init
+```
+
+The workspace pins Terraform 1.17.2, which applies to remote runs. The local CLI only has to satisfy `required_version = ">= 1.6.0"` in `versions.tf`.
+
+Switch the workspace to Remote execution after the first successful install if you want runs recorded end to end. Remote execution moves the provisioners onto HCP Terraform workers and uses the workspace's remote-run allowance on every template tweak, which is why the initial bring-up belongs on the laptop.
+
+State still holds the Latitude token, the cluster token, the node password and the rendered iPXE scripts. Workspace access is access to all four.
 
 ## Variables
 
@@ -135,13 +151,13 @@ Confirm the project shows zero servers in the Latitude dashboard afterwards. `te
 ## Security
 
 - The API token sat in a commented line in `provider.tf` in the first commit. **Rotate it in the Latitude console** before making this repository public; editing the file does not remove it from history.
-- State contains the Latitude token, the cluster token, the node password and the rendered iPXE scripts. Keep it off git, and use the encrypted backend in `versions.tf` for anything long-lived.
+- State contains the Latitude token, the cluster token, the node password and the rendered iPXE scripts. It lives in HCP Terraform, so workspace membership counts as access to all four. Keep the workspace private.
 - The cluster VIP is on a public address. Restrict access to the Harvester UI and the join port at the firewall if the cluster is not a throwaway.
 
 ## File layout
 
 ```
-versions.tf        provider pins, backend example
+versions.tf        provider pins, HCP Terraform workspace
 provider.tf        Latitude provider
 variables.tf       inputs and validation
 data.tf            plan lookup

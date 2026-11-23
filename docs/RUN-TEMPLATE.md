@@ -5,6 +5,7 @@ Copy to `docs/RUN-YYYY-MM-DD.md` before a test run and fill it in as you go. The
 ## Setup
 
 - Date:
+- HCP Terraform workspace and run URL:
 - Terraform version:
 - Provider version:
 - Harvester version:

@@ -1,5 +1,16 @@
 terraform {
+  # The workspace pins its own Terraform version for remote runs. This range
+  # keeps the local CLI usable too, which is what the Local execution mode
+  # requires.
   required_version = ">= 1.6.0"
+
+  cloud {
+    organization = "your-org"
+
+    workspaces {
+      name = "harvester-latitudesh"
+    }
+  }
 
   required_providers {
     latitudesh = {
@@ -11,16 +22,13 @@ terraform {
       version = "~> 3.4"
     }
   }
-
-  # State holds the Latitude API token, the cluster token and the node
-  # password. Keep it off git and, for anything longer-lived than a test run,
-  # put it in an encrypted backend:
-  #
-  # backend "s3" {
-  #   bucket       = "my-tf-state"
-  #   key          = "harvester-latitudesh/terraform.tfstate"
-  #   region       = "eu-central-1"
-  #   encrypt      = true
-  #   use_lockfile = true
-  # }
 }
+
+# State lives in HCP Terraform, not on disk. It still contains the Latitude
+# token, the cluster token, the node password and the rendered iPXE scripts,
+# so workspace access is equivalent to holding those secrets.
+#
+# Execution mode matters more than the backend here. Local keeps `terraform
+# apply` on this machine, where the 45-minute VIP wait and both shell
+# provisioners run and can be watched. Remote moves them to HCP Terraform
+# workers and consumes the workspace's run allowance.

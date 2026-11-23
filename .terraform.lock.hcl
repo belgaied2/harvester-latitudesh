@@ -2,8 +2,10 @@
 # Manual edits may be lost in future updates.
 
 provider "registry.terraform.io/hashicorp/http" {
-  version = "3.6.3"
+  version     = "3.6.3"
+  constraints = "~> 3.4"
   hashes = [
+    "h1:Giu/xKZeu5HvyYiO0iG380cA1F4ou5vAW1wEqE1qcNI=",
     "h1:Mvu8zgleSqnHpINsslYps1E2FHn28lcE1hhy9V5G82A=",
     "zh:17b0844bf9f6aa7096a5ae87cf025990f19ed2491c88fcfcb3bcca2f97fbe4ce",
     "zh:31b5462ef1e0b84e5c45a21e715371a20532eb7f49afedf361adff4f85fc0698",
@@ -26,6 +28,7 @@ provider "registry.terraform.io/latitudesh/latitudesh" {
   constraints = "~> 4.8"
   hashes = [
     "h1:Z62/LbgnC9wNJ3ll3ifTfwPwK+QvJ2/IO9jUxvplCBQ=",
+    "h1:bSbBkcrX4CbXcMfTp9GX5FHgwBLwkGCNzpyq+xY/NkU=",
     "zh:0f84dfce287ed183429332d84919402414e1d28866fff988f954130dfb87e4d0",
     "zh:12ddc0f6289f73f5af1f41e72b57706ea5ade327054cb743655ed241cc94466f",
     "zh:1709592d5689f723dfe7458c97e10579942350e84252692c9018b96042b40ea8",
