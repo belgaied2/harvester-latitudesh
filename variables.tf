@@ -25,7 +25,7 @@ variable "site_id" {
 
 variable "latitudesh_plan_name" {
   type        = string
-  description = "Latitude.sh plan name, for example c3.large.x86. It must meet Harvester's minimum: 8 vCPU, 32 GiB RAM, 250 GiB disk. Plan names and stock change; check the dashboard before a run."
+  description = "Latitude.sh plan, as the dashboard shows it (f4.metal.small) or as the API slug (f4-metal-small). It must meet Harvester's minimum: 8 vCPU, 32 GiB RAM, 250 GiB disk. Plan names and stock change; check the dashboard before a run."
 }
 
 variable "ssh_key_id" {
@@ -100,17 +100,22 @@ variable "boot_artifacts_base_url" {
 
 variable "ssh_public_keys" {
   type        = list(string)
-  description = "Public keys installed for the rancher user on every node. Keys are passed on the kernel command line, so keep comments out of them: 'ssh-ed25519 AAAA...' is fine, 'ssh-ed25519 AAAA... user@laptop' is not."
+  description = "Public keys for the rancher user, either plain (ssh-ed25519 AAAA...) or base64-encoded. Each key is quoted on the kernel command line, so a trailing comment survives."
 
   validation {
     condition     = length(var.ssh_public_keys) > 0
     error_message = "At least one SSH public key is required, otherwise the installed node has no key-based access."
-
   }
 
   validation {
-    condition     = alltrue([for k in var.ssh_public_keys : can(regex("^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp[0-9]+|sk-)", k)) && can(regex("^[^\"[:space:]]+[[:space:]]+[^\"[:space:]]+$", k))])
-    error_message = "Each key must be '<type> <base64>', with no comment, no whitespace other than the single separator and no double quotes."
+    condition = alltrue([
+      for k in var.ssh_public_keys :
+      !can(regex("\"", k)) && (
+        can(regex("^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp[0-9]+|sk-[a-z0-9@.-]+)[[:space:]]+[A-Za-z0-9+/=]+", k)) ||
+        can(regex("^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp[0-9]+|sk-[a-z0-9@.-]+)[[:space:]]+[A-Za-z0-9+/=]+", try(base64decode(k), "")))
+      )
+    ])
+    error_message = "Each entry must be an SSH public key, plain or base64-encoded, and must not contain double quotes."
   }
 }
 

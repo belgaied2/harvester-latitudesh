@@ -16,8 +16,8 @@ harvester_version = "v1.9.1"
 harvester_vip     = "203.0.113.10" # free IPv4 in the node subnet
 token             = "change-me-openssl-rand-hex-32"
 
-# Node access. Keep keys free of trailing comments: they travel on the kernel
-# command line, and the installer parses that line by whitespace.
+# Node access. Keys can be plain or base64-encoded; comments are fine because
+# each key is quoted on the kernel command line.
 ssh_public_keys = [
   "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA...",
 ]

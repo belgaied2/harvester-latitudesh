@@ -18,8 +18,16 @@ locals {
   # operator can read the name off the console".
   install_automatic = var.install_automatic && var.management_interface_name != ""
 
+  # Keys may arrive plain or base64-encoded; the kernel command line wants the
+  # literal key, trimmed so a base64 blob's trailing newline does not leak in.
+  ssh_public_keys = [
+    for k in var.ssh_public_keys : trimspace(
+      can(regex("^(ssh-|ecdsa-|sk-)", k)) ? k : base64decode(k)
+    )
+  ]
+
   os_args = concat(
-    [for k in var.ssh_public_keys : "harvester.os.ssh_authorized_key=\"${k}\""],
+    [for k in local.ssh_public_keys : "harvester.os.ssh_authorized_key=\"${k}\""],
     ["harvester.os.password=\"${var.ssh_password}\""],
     [for s in var.ntp_servers : "harvester.os.ntp_servers=${s}"],
     [for s in var.dns_nameservers : "harvester.os.dns_nameservers=${s}"],

@@ -41,7 +41,7 @@ Each node gets one iPXE script rendered by Terraform. The script carries the Har
 | Item | Detail |
 |---|---|
 | Harvester hardware minimum | 8 vCPU, 32 GiB RAM, 250 GiB disk for testing; 16 vCPU and 64 GiB for production |
-| Latitude plan | One that meets the above. Plan slugs and stock change, so check the dashboard. `f4.metal.small` (12 cores, 96 GiB, 2 × 960 GB NVMe) was $0.55/h in November 2026, the cheapest metal that clears 8 cores. |
+| Latitude plan | One that meets the above. Plan slugs and stock change, so check the dashboard. `f4.metal.small` (12 cores, 96 GiB, 2 × 960 GB NVMe) bills at $1.09/h on demand in AMS and US regions in November 2026; the $0.55/h on the pricing page is the monthly commitment. |
 | Nodes | 1 or 3. Three gives HA and an etcd majority. |
 | VIP | A free IPv4 in the same subnet as the nodes. Confirm with Latitude that you can claim it. |
 | UEFI | Required. See above. |
@@ -140,7 +140,17 @@ That is `allow_reinstall = false` doing its job. Set it to `true` for the durati
 
 ## Cost
 
-Bare metal bills by the hour and there is no free tier. Three `f4.metal.small` nodes cost **$1.65/hour** at the November 2026 price, so a four-hour run costs about $6.60 and a forgotten cluster costs $40 a day.
+Bare metal bills by the hour and there is no free tier. Three `f4.metal.small` nodes bill at **$3.27/hour** on demand ($1.09 each) in AMS and US regions in November 2026, so a four-hour run costs about $13 and a forgotten cluster costs $78 a day.
+
+Stock is per site, and a plan with three units in one region can have one in another. Check before ordering:
+
+```sh
+TOKEN=$(security find-generic-password -s latitudesh -w)
+curl -s -H "Authorization: Bearer $TOKEN" https://api.latitude.sh/plans |
+  jq -r '.data[] | .attributes as $a | $a.regions[] |
+    select(.locations.in_stock | index("AMS")) |
+    "\($a.name)\t\(.locations.in_stock_count.AMS) in stock\t$\(.pricing.USD.hour)/h\t\($a.specs.cpu.cores) cores"'
+```
 
 ```sh
 terraform destroy
