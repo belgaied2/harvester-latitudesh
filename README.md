@@ -23,6 +23,10 @@ Legacy BIOS systems are no longer supported. Please reconfigure the system to us
 
 Before burning an hour on an install, watch the first boot on the out-of-band console. If the installer stops with that message, reboot into firmware setup from the same console (DEL or ESC during POST), set boot mode to UEFI, disable CSM, save, and let the server reinstall. Hardware with no UEFI option cannot run Harvester 1.8 or later. Pin `harvester_version = "v1.7.x"` for those machines.
 
+## Running below the minimum
+
+Harvester documents 8 vCPU and 32 GiB for testing, and 16 vCPU and 64 GiB for production. A 6-core plan such as `m4.metal.small` installs anyway: this repo sets `install_skipchecks = true`, so the installer logs the warning to `/var/log/console.log` and carries on. Say so in anything you publish from such a run, because the cluster works but is not a supported size. The UEFI check is the one preflight that `skipchecks` does not touch.
+
 ## What it builds
 
 ```
