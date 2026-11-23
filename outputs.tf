@@ -5,8 +5,8 @@ locals {
 }
 
 output "harvester_url" {
-  description = "Harvester UI, reachable once the first node finishes installing."
-  value       = "https://${var.harvester_vip}"
+  description = "Harvester UI. Single node: the node's own address. Multi-node: the VIP, which Latitude public networking cannot route, so use a node address from the nodes output."
+  value       = var.node_count == 1 ? "https://${latitudesh_server.create_server.primary_ipv4}" : "https://${var.harvester_vip}"
 }
 
 output "harvester_vip" {

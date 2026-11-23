@@ -4,12 +4,9 @@ Terraform that buys bare-metal servers on [Latitude.sh](https://www.latitude.sh/
 
 ## Status
 
-`terraform validate` and `terraform plan` pass, and the rendered boot scripts match the v1.9 kernel parameters. I have not spent the money on a full run since the v1.9 update, so two things are unproven:
+UEFI is confirmed on `m4.metal.small` in AMS, and a single-node install completed on 2026-11-23: Harvester v1.9.1, node Ready, `https://<node-ip>/ping` answering. iPXE fetched the kernel, initrd and root squashfs over HTTPS.
 
-- whether Latitude's iPXE path hands the kernel to the installer in UEFI mode (see the next section)
-- whether a free IPv4 for the VIP exists in the same subnet as the nodes
-
-Everything else here comes from the v1.9 installer source and the v1.9 documentation.
+The three-node HA shape does not work on Latitude public networking, for the reason in Networking. A HA build needs the private VLAN and has not been run yet.
 
 ## Harvester v1.9 refuses legacy BIOS
 
@@ -26,6 +23,21 @@ Before burning an hour on an install, watch the first boot on the out-of-band co
 ## Running below the minimum
 
 Harvester documents 8 vCPU and 32 GiB for testing, and 16 vCPU and 64 GiB for production. A 6-core plan such as `m4.metal.small` installs anyway: this repo sets `install_skipchecks = true`, so the installer logs the warning to `/var/log/console.log` and carries on. Say so in anything you publish from such a run, because the cluster works but is not a supported size. The UEFI check is the one preflight that `skipchecks` does not touch.
+
+## Networking, and why the VIP does not answer
+
+Latitude gives each server a public `/31`: the server address and the gateway, nothing else. Three nodes therefore sit on three separate Layer 2 segments, and a Harvester VIP that floats by ARP inside one subnet has nowhere to go. The project's Elastic IP is a BGP address in a different `/24`, and Latitude refuses to move it between servers:
+
+```
+422 BGP_ELASTIC_IP_NOT_UPDATABLE
+```
+
+Latitude expects the server to announce that address over BGP. Harvester does not speak BGP for its VIP.
+
+Two shapes work:
+
+- **Single node on public networking.** DHCP on the public NIC, the UI on the node's own IP. Set `node_count = 1`. The VIP installs but never answers, which is cosmetic for one node.
+- **HA on a private VLAN.** Latitude switches that segment to Layer 2 and lets you assign any private address yourself, with no DHCP and no gateway. Put the management network and the VIP on the VLAN, then decide how the cluster reaches the internet: a NAT host on the VLAN, Latitude Cloud Gateway, or VPN-only access. This shape needs a different `install.management_interface` block with `method = static`, and the repo does not implement it yet.
 
 ## What it builds
 
@@ -47,8 +59,8 @@ Each node gets one iPXE script rendered by Terraform. The script carries the Har
 | Harvester hardware minimum | 8 vCPU, 32 GiB RAM, 250 GiB disk for testing; 16 vCPU and 64 GiB for production |
 | Latitude plan | One that meets the above. Plan slugs and stock change, so check the dashboard. `f4.metal.small` (12 cores, 96 GiB, 2 × 960 GB NVMe) bills at $1.09/h on demand in AMS and US regions in November 2026; the $0.55/h on the pricing page is the monthly commitment. |
 | Nodes | 1 or 3. Three gives HA and an etcd majority. |
-| VIP | A free IPv4 in the same subnet as the nodes. Confirm with Latitude that you can claim it. |
-| UEFI | Required. See above. |
+| VIP | A free IPv4 in the management subnet. Latitude public networking is a `/31` per server, so a public VIP cannot float between nodes; see Networking. |
+| UEFI | Required. Confirmed present on `m4.metal.small` in AMS. |
 | Local tools | Terraform 1.6 or later, `curl`, `bash` |
 | State | HCP Terraform workspace `your-org/harvester-latitudesh`, Local execution mode |
 | Latitude API token | Stored in the Keychain, passed as `TF_VAR_latitudesh_auth_token` |
@@ -103,7 +115,7 @@ State still holds the Latitude token, the cluster token, the node password and t
 | `hostname_prefix` | none | Node N is `<prefix>-N`. 28 characters maximum. |
 | `node_count` | 3 | 1, 3, 5 or 7. |
 | `harvester_version` | `v1.9.1` | Must exist under `releases.rancher.com/harvester/`. |
-| `harvester_vip` | none | Free IPv4 in the node subnet. |
+| `harvester_vip` | none | Free IPv4 in the management subnet. On Latitude public networking no such address exists, so a single node is the supported shape; see Networking. |
 | `token` | none | Cluster join token. `openssl rand -hex 32`. |
 | `ssh_key_id` | none | Latitude SSH key used for the out-of-band console. |
 | `ssh_public_keys` | none | Keys for `rancher`. No trailing comment, because the key travels on the kernel command line. |
@@ -138,6 +150,9 @@ If it reports `Connection refused`, `Operation not permitted` or a TLS error on 
 
 **Join nodes fail with a connection error**
 The wait script did not see the VIP answer within `cluster_wait_timeout_seconds`. Check node 1's console and `/var/log/console.log`, then apply again. A failed wait taints the gate, so the next apply retries it rather than deploying join nodes.
+
+**The VIP never answers**
+Expected on public networking. Each node is on its own `/31` and the Elastic IP is BGP-routed, so nothing carries the VIP between nodes. Reach a single node on its own address, `https://<node-ipv4>`, and accept the certificate warning. For a floating VIP, see Networking.
 
 **`terraform apply` fails on an iPXE change**
 That is `allow_reinstall = false` doing its job. Set it to `true` for the duration of the test, then set it back.
