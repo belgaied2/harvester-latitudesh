@@ -112,3 +112,50 @@ What blocked the run, in order of discovery:
 5. **Provisioning is unreliable under load.** Parallel joins sat in `deploying` indefinitely, and an earlier reinstall on another server sat in `disk_erasing` until it failed. Node 1 always provisioned in 5 to 14 minutes.
 
 Recommendation for the next attempt: keep one SSH key and DHCP management on the bond (the address Latitude reserves per MAC), retry the install if the route check loses the race, and use the KVM console for diagnosis. Static management works only if the addresses are known to match the reservations, which the API does not expose before deployment.
+
+## Working design: private VLAN with a Tailscale router VM
+
+This supersedes the public-network attempt. Verified end to end on 2026-11-24 in DAL.
+
+```
+private VLAN 2123, 10.10.0.0/24
+  harvester-router   vm-micro, enp1s0 public, enp2s0 10.10.0.2
+                     Tailscale subnet router for 10.10.0.0/24
+                     nft masquerade for 10.10.0.0/24 -> enp1s0
+  harv-1..3          f4.metal.small, standard public /31 only for the live installer
+                     management on enp1s0f0, VLAN 2123, static 10.10.0.11-13
+                     default via 10.10.0.2
+  VIP                10.10.0.100, kube-vip on the VLAN
+```
+
+Why it works:
+
+- The VLAN gives all nodes one Layer 2 segment, so the VIP floats by ARP.
+- The router gives twice: it advertises `10.10.0.0/24` into the tailnet (access from anywhere on the tailnet), and it masquerades the VLAN to its public interface (internet for Harvester).
+- No `/28` fee. The only extra cost is the `vm-micro` at $0.02/hour.
+- The VLAN tag has to exist on the switch port before the installer configures the interface. A `sleep 300` at the top of the iPXE script covers that, because Terraform creates the `latitudesh_vlan_assignment` right after the server and the installer only starts after the sleep.
+
+Kernel arguments that matter:
+
+```
+harvester.install.management_interface.method=static
+harvester.install.management_interface.ip=10.10.0.11
+harvester.install.management_interface.subnet_mask=255.255.255.0
+harvester.install.management_interface.gateway=10.10.0.2
+harvester.install.management_interface.interfaces=name:enp1s0f0
+harvester.install.management_interface.vlan_id=2123
+harvester.install.vip=10.10.0.100
+harvester.install.vip_mode=static
+```
+
+`enp1s0f0` is the private port on these machines; `enp1s0f1` carries the standard public address used by the live installer. The installer creates `mgmt-br.2123` on top of the private port.
+
+Test results:
+
+- Three nodes `Ready` on Harvester v1.9.1, RKE2 `v1.36.6+rke2r1`, all `control-plane,etcd`.
+- etcd: three members. Longhorn: three schedulable nodes.
+- VIP `/ping` returns 200 from a Mac on the tailnet.
+- Egress from `harv-2`: `curl ifconfig.me` returns the router's public address.
+- Failover: powering off the VIP holder moved the VIP to `harv-2` in about 35 seconds, with a few seconds of blips while ARP converged. The node rejoined automatically.
+
+Known issue on this run: Fleet's `fleet-migrate-gitrepo-helm-url-regex` job failed during a Helm upgrade (`Job Failed. failed: 2/1`), leaving one pod in `Error`. The Harvester UI and API were unaffected. That is a Rancher/Fleet problem, not the network design.
