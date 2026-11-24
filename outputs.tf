@@ -5,13 +5,13 @@ locals {
 }
 
 output "harvester_url" {
-  description = "Harvester UI. Single node: the node's own address. Multi-node: the VIP, which Latitude public networking cannot route, so use a node address from the nodes output."
-  value       = var.node_count == 1 ? "https://${latitudesh_server.create_server.primary_ipv4}" : "https://${var.harvester_vip}"
+  description = "Harvester UI. On a public network this is the VIP. On the default /31 networking a single node is reachable on its own address, and a multi-node VIP is not routable."
+  value       = var.public_network_enabled || var.node_count > 1 ? "https://${local.vip}" : "https://${latitudesh_server.create_server.primary_ipv4}"
 }
 
 output "harvester_vip" {
   description = "Cluster VIP. Join nodes were pointed at https://<vip>:443."
-  value       = var.harvester_vip
+  value       = local.vip
 }
 
 output "nodes" {

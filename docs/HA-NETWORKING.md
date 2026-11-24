@@ -92,3 +92,23 @@ Three `f4.metal.small` in TOR at $1.09/h plus a `/28` at $64/mo is about **$3.36
 - The VIP address is chosen by hand. Latitude's DHCP could in principle hand it to a future server on the same network. For a short-lived cluster this is acceptable; for a long-lived one, ask support to exclude it.
 - Whether the LACP hash policy on the switch matches `layer3+4` only affects flow distribution, not link state.
 - The extra `/29` used for this test must be deleted, and the test server with it, or both keep billing.
+
+## HA run, 2026-11-24
+
+Three `f4.metal.small` nodes on a `/28` (`203.0.113.64/28`), VIP `.78`.
+
+Result:
+
+- Node 1 installed and became `Ready` on Harvester v1.9.1. The VIP answered `/ping` with 200 and `/` with 302.
+- The two join nodes were created and took addresses from the block (`.69`, `.70`), then stayed in `deploying` for over 30 minutes with no ports answering. They never appeared in the cluster.
+- The `/28` could not be released after deleting the servers: `422 PUBLIC_NETWORK_NOT_RELEASABLE`, "configured on the switches". It needs a support ticket, like the `/29` before it.
+
+What blocked the run, in order of discovery:
+
+1. **The kernel command line is limited to 2048 bytes.** With both an RSA and an ED25519 key in `ssh_public_keys`, the line measured 2135 characters and the trailing `harvester.os.dns_nameservers` arguments were dropped. Static networking requires DNS, so the installer refused the config: `Invalid configuration: DNS servers are required for static IP address`. One key brings the line to 1706 characters and the install proceeds.
+2. **The gate polled an empty URL.** `local.vip` is only known after the public network exists, but a provisioner command string is evaluated at plan time. It rendered `https://`. Passing the VIP through `terraform_data.input` and using `self.input` fixes it.
+3. **DHCP races the installer's default-route check.** On the first attempt the installer logged `No default route found` about a minute after boot, while the bond's lease landed later. Static addressing avoids the race but conflicts in principle with Latitude's per-MAC DHCP reservations.
+4. **The installer UI and logs run on `tty1`, not `ttyS0`,** even with `harvester.install.tty=ttyS0`. The out-of-band serial console therefore shows nothing; the graphical Remote Access KVM is the only view.
+5. **Provisioning is unreliable under load.** Parallel joins sat in `deploying` indefinitely, and an earlier reinstall on another server sat in `disk_erasing` until it failed. Node 1 always provisioned in 5 to 14 minutes.
+
+Recommendation for the next attempt: keep one SSH key and DHCP management on the bond (the address Latitude reserves per MAC), retry the install if the route check loses the race, and use the KVM console for diagnosis. Static management works only if the addresses are known to match the reservations, which the API does not expose before deployment.

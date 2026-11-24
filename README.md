@@ -6,7 +6,7 @@ Terraform that buys bare-metal servers on [Latitude.sh](https://www.latitude.sh/
 
 UEFI is confirmed on `m4.metal.small` in AMS, and a single-node install completed on 2026-11-23: Harvester v1.9.1, node Ready, `https://<node-ip>/ping` answering. iPXE fetched the kernel, initrd and root squashfs over HTTPS.
 
-The three-node HA shape does not work on Latitude public networking, for the reason in Networking. A HA build needs the private VLAN and has not been run yet.
+The HA shape is implemented through a public network: a routed block, bonded nodes, and a VIP derived from the block. A three-node run on 2026-11-24 brought node 1 up and the VIP answered, but both joins stalled in `deploying` on Latitude's side and never joined. See `docs/RUN-2026-11-24-HA.md`. The public network could not be released afterwards and needs a support ticket.
 
 ## Harvester v1.9 refuses legacy BIOS
 
@@ -34,10 +34,12 @@ Latitude gives each server a public `/31`: the server address and the gateway, n
 
 Latitude expects the server to announce that address over BGP. Harvester does not speak BGP for its VIP.
 
-Two shapes work:
+Two shapes are supported:
 
 - **Single node on public networking.** DHCP on the public NIC, the UI on the node's own IP. Set `node_count = 1`. The VIP installs but never answers, which is cosmetic for one node.
-- **HA on a private VLAN.** Latitude switches that segment to Layer 2 and lets you assign any private address yourself, with no DHCP and no gateway. Put the management network and the VIP on the VLAN, then decide how the cluster reaches the internet: a NAT host on the VLAN, Latitude Cloud Gateway, or VPN-only access. This shape needs a different `install.management_interface` block with `method = static`, and the repo does not implement it yet.
+- **HA on a public network.** Set `public_network_enabled = true` in a region that offers the feature. Latitude bonds both NICs onto the block and reserves one address per MAC, and the VIP is the last host address. `management_method = "dhcp"` uses the reservation; `"static"` derives addresses from the block and avoids the installer's startup race with DHCP. Node 1 came up this way on 2026-11-24; the joins did not finish provisioning.
+
+A private VLAN is the third option. It gives Layer 2 with addresses you assign yourself, but no gateway, so the cluster needs a NAT host or VPN-only access. The repo does not implement that shape.
 
 ## What it builds
 

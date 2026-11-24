@@ -59,11 +59,12 @@ variable "node_count" {
 
 variable "harvester_vip" {
   type        = string
-  description = "IPv4 address for the Harvester cluster VIP. It must be free and in the same subnet as the node management addresses; with the default DHCP management interface that is the subnet Latitude hands out."
+  default     = ""
+  description = "IPv4 address for the Harvester cluster VIP. Leave empty when public_network_enabled is true: the VIP is then the last host address of the public network block. On the default /31 public networking there is no reachable VIP, so only a single node makes sense."
 
   validation {
-    condition     = can(cidrhost("${var.harvester_vip}/32", 0))
-    error_message = "harvester_vip must be a valid IPv4 address."
+    condition     = var.harvester_vip == "" || can(cidrhost("${var.harvester_vip}/32", 0))
+    error_message = "harvester_vip must be empty or a valid IPv4 address."
   }
 }
 
@@ -146,16 +147,61 @@ variable "dns_nameservers" {
 # Installer
 ###############################################################################
 
-variable "management_interface_name" {
-  type        = string
-  default     = ""
-  description = "Linux name of the NIC that becomes the Harvester management interface, for example enp129s0f0. Leave empty for a first boot in interactive mode, where `ip -br link` on the installer console tells you the name. With an empty value the install is not unattended."
+variable "management_interface_names" {
+  type        = list(string)
+  default     = []
+  description = "Kernel names of the management NICs, for example [\"enp1s0f0\", \"enp1s0f1\"]. One entry for a single NIC, two or more to bond them. Empty starts the installer interactively so you can read the names from `ip -br link`."
   nullable    = false
 
   validation {
-    condition     = var.management_interface_name == "" || can(regex("^[a-zA-Z0-9_.:-]+$", var.management_interface_name))
-    error_message = "management_interface_name must be a Linux interface name, or empty for interactive discovery."
+    condition     = alltrue([for n in var.management_interface_names : can(regex("^[a-zA-Z0-9_.:-]+$", n))])
+    error_message = "Each management interface name must look like a Linux interface name."
   }
+}
+
+variable "management_method" {
+  type        = string
+  default     = "dhcp"
+  description = "How the bonded management interface gets its address on a public network: dhcp (Latitude reserves one per MAC) or static (addresses derived from the block). DHCP is the network-intended model; static avoids the installer's default-route race but must not collide with another server's reservation."
+  nullable    = false
+
+  validation {
+    condition     = contains(["dhcp", "static"], var.management_method)
+    error_message = "management_method must be dhcp or static."
+  }
+}
+
+variable "bond_mode" {
+  type        = string
+  default     = "802.3ad"
+  description = "Linux bond mode used when more than one management interface is given. Latitude public networks require 802.3ad with LACP."
+  nullable    = false
+}
+
+variable "public_network_enabled" {
+  type        = bool
+  default     = false
+  description = "Create a public network and bond every node onto it. Required for an HA VIP: the default public networking gives each server its own /31, so a VIP cannot float."
+  nullable    = false
+}
+
+variable "public_network_size" {
+  type        = number
+  default     = 28
+  description = "Prefix size of the public network. /28 holds 11 servers and leaves room for a VIP. /29 holds 3 servers and none."
+  nullable    = false
+
+  validation {
+    condition     = contains([26, 27, 28, 29], var.public_network_size)
+    error_message = "public_network_size must be 26, 27, 28 or 29."
+  }
+}
+
+variable "create_private_network" {
+  type        = bool
+  default     = true
+  description = "Create a private VLAN for VM and storage traffic. The installer does not use it."
+  nullable    = false
 }
 
 variable "install_device" {

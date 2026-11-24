@@ -7,6 +7,7 @@ resource "latitudesh_server" "create_server" {
   site               = var.site_id
   billing            = "hourly"
   ipxe               = base64encode(local.ipxe_scripts[local.node_hostnames[0]])
+  public_network_id  = var.public_network_enabled ? latitudesh_public_network.ha[0].id : null
   allow_reinstall    = var.allow_reinstall
   persistent_netboot = false
 
@@ -26,6 +27,7 @@ resource "latitudesh_server" "join_servers" {
   site               = var.site_id
   billing            = "hourly"
   ipxe               = base64encode(local.ipxe_scripts[local.node_hostnames[count.index + 1]])
+  public_network_id  = var.public_network_enabled ? latitudesh_public_network.ha[0].id : null
   allow_reinstall    = var.allow_reinstall
   persistent_netboot = false
 

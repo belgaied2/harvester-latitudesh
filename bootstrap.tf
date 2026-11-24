@@ -4,10 +4,14 @@
 resource "terraform_data" "wait_for_cluster" {
   count = var.node_count > 1 ? 1 : 0
 
+  # input carries the VIP, which is only known after the public network is
+  # created. Using it in the provisioner command keeps the value out of plan
+  # time, where it would render empty and poll "https://".
+  input            = local.vip
   triggers_replace = latitudesh_server.create_server.id
 
   provisioner "local-exec" {
-    command = "\"${path.module}/scripts/wait-for-harvester.sh\" \"https://${var.harvester_vip}\" \"${var.cluster_wait_timeout_seconds}\" 20"
+    command = "\"${path.module}/scripts/wait-for-harvester.sh\" \"https://${self.input}\" \"${var.cluster_wait_timeout_seconds}\" 20"
   }
 
   depends_on = [latitudesh_server.create_server]
