@@ -1,0 +1,11 @@
+# Optional: copy to cloud.tf (gitignored) to keep state in HCP Terraform.
+# Run `terraform login` and `terraform init` afterwards.
+terraform {
+  cloud {
+    organization = "<your-organization>"
+
+    workspaces {
+      name = "harvester-latitudesh"
+    }
+  }
+}

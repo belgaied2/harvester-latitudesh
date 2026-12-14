@@ -6,8 +6,8 @@ site_id              = "AMS"
 latitudesh_plan_name = "f4.metal.small"
 ssh_key_id           = "ssh_xxxxxxxxxxxx"
 
-# The token comes from the environment, not this file:
-#   export TF_VAR_latitudesh_auth_token="$(security find-generic-password -s latitudesh -w)"
+# Export the token in your shell before running Terraform:
+#   export TF_VAR_latitudesh_auth_token='<your-latitude-api-token>'
 
 # Cluster
 hostname_prefix   = "harv"
@@ -25,7 +25,7 @@ ssh_password = "change-me" # also used for the serial console login
 
 # Installer. Leave the interface name empty for the first boot, read it from
 # `ip -br link` on the installer console, then set it and reapply.
-management_interface_name = ""
+management_interface_names = []
 install_device            = "/dev/nvme0n1"
 serial_console            = "ttyS0"
 install_skipchecks        = true

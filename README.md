@@ -63,14 +63,14 @@ Each node gets one iPXE script rendered by Terraform. The script carries the Har
 | VIP | A free IPv4 in the management subnet. Latitude public networking is a `/31` per server, so a public VIP cannot float between nodes; see Networking. |
 | UEFI | Required. Confirmed present on `m4.metal.small` in AMS. |
 | Local tools | Terraform 1.6 or later, `curl`, `bash` |
-| State | HCP Terraform workspace `your-org/harvester-latitudesh`, Local execution mode |
-| Latitude API token | Stored in the Keychain, passed as `TF_VAR_latitudesh_auth_token` |
+| State | Local state by default; optional HCP Terraform (see State below) |
+| Latitude API token | Passed as `TF_VAR_latitudesh_auth_token`, never committed |
 
 ## Quick start
 
 ```sh
-# Token from the Keychain, never from a file
-export TF_VAR_latitudesh_auth_token="$(security find-generic-password -s latitudesh -w)"
+# Export your Latitude API token. Never put it in a file that can be committed.
+export TF_VAR_latitudesh_auth_token='<your-latitude-api-token>'
 
 cp terraform.tfvars.example terraform.tfvars
 $EDITOR terraform.tfvars      # project, site, plan, keys, VIP, token
@@ -83,28 +83,28 @@ The password for the `rancher` user is required because Latitude's out-of-band c
 
 ### First run: discover the NIC name
 
-The installer needs the Linux name of the management NIC, and no API reports it. Leave `management_interface_name` empty for the first boot. Terraform then renders the script with `harvester.install.automatic=false`, the installer starts in its TUI, and you can read the name on the console:
+The installer needs the Linux name of the management NIC, and no API reports it. Leave `management_interface_names` empty for the first boot. Terraform then renders the script with `harvester.install.automatic=false`, the installer starts in its TUI, and you can read the name on the console:
 
 ```sh
 ip -br link
 ```
 
-Set `management_interface_name`, set `allow_reinstall = true`, and apply again. From then on the install runs unattended. Expect the first node to take 20 to 40 minutes; the join nodes start on their own once the VIP answers.
+Set `management_interface_names`, set `allow_reinstall = true`, and apply again. From then on the install runs unattended. Expect the first node to take 20 to 40 minutes; the join nodes start on their own once the VIP answers.
 
 ## State
 
-State lives in the HCP Terraform workspace `your-org/harvester-latitudesh`. The workspace runs in Local execution mode, so `terraform plan` and `terraform apply` execute on your machine and only state, locking and history go to HCP Terraform. The 45-minute VIP wait and both shell provisioners stay in your terminal, where you can watch them.
+By default Terraform keeps state in `terraform.tfstate`, which is gitignored. That file contains the Latitude token, the cluster token, the node password and the rendered iPXE scripts, so keep it out of the repository and out of any public share.
+
+To use HCP Terraform instead, copy `cloud.tf.example` to `cloud.tf` (gitignored), fill in your organization, then run:
 
 ```sh
 terraform login    # once per machine
 terraform init
 ```
 
-The workspace pins Terraform 1.17.2, which applies to remote runs. The local CLI only has to satisfy `required_version = ">= 1.6.0"` in `versions.tf`.
+Use Local execution mode for the first bring-up: `terraform plan` and `terraform apply` run on your machine, where you can watch the 45-minute VIP wait and both shell provisioners. Remote execution moves them onto HCP Terraform workers and consumes the workspace's run allowance on every template tweak.
 
-Switch the workspace to Remote execution after the first successful install if you want runs recorded end to end. Remote execution moves the provisioners onto HCP Terraform workers and uses the workspace's remote-run allowance on every template tweak, which is why the initial bring-up belongs on the laptop.
-
-State still holds the Latitude token, the cluster token, the node password and the rendered iPXE scripts. Workspace access is access to all four.
+State still holds the Latitude token, the cluster token, the node password and the rendered iPXE scripts. State access is access to all four.
 
 ## Variables
 
@@ -121,7 +121,7 @@ State still holds the Latitude token, the cluster token, the node password and t
 | `ssh_key_id` | none | Latitude SSH key used for the out-of-band console. |
 | `ssh_public_keys` | none | Keys for `rancher`. No trailing comment, because the key travels on the kernel command line. |
 | `ssh_password` | none | `rancher` password, used by the serial console. |
-| `management_interface_name` | `""` | Empty means interactive install, for discovery. |
+| `management_interface_names` | `[]` | Empty list means interactive install, for discovery. |
 | `install_device` | `/dev/sda` | The disk the installer wipes. NVMe-only plans such as `f4.metal.small` need `/dev/nvme0n1`. |
 | `data_disk` | `""` | Optional second disk for VM data. |
 | `serial_console` | `ttyS0` | Latitude documents SOL on `ttyS0`. Try `ttyS1` if the console stays blank. |
@@ -147,7 +147,7 @@ If it reports `Connection refused`, `Operation not permitted` or a TLS error on 
 `install_device` does not match the disk layout. Boot once with `install_debug = true` and read `lsblk` from the installer console. Plans with NVMe usually need `/dev/nvme0n1`.
 
 **Installer asks for the interface instead of running**
-`management_interface_name` is still empty. That is the discovery path on purpose. Run `ip -br link` and set it.
+`management_interface_names` is still empty. That is the discovery path on purpose. Run `ip -br link` and set it.
 
 **Join nodes fail with a connection error**
 The wait script did not see the VIP answer within `cluster_wait_timeout_seconds`. Check node 1's console and `/var/log/console.log`, then apply again. A failed wait taints the gate, so the next apply retries it rather than deploying join nodes.
@@ -165,7 +165,7 @@ Bare metal bills by the hour and there is no free tier. Three `f4.metal.small` n
 Stock is per site, and a plan with three units in one region can have one in another. Check before ordering:
 
 ```sh
-TOKEN=$(security find-generic-password -s latitudesh -w)
+TOKEN="$TF_VAR_latitudesh_auth_token"
 curl -s -H "Authorization: Bearer $TOKEN" https://api.latitude.sh/plans |
   jq -r '.data[] | .attributes as $a | $a.regions[] |
     select(.locations.in_stock | index("AMS")) |
@@ -180,14 +180,15 @@ Confirm the project shows zero servers in the Latitude dashboard afterwards. `te
 
 ## Security
 
-- The API token sat in a commented line in `provider.tf` in the first commit. **Rotate it in the Latitude console** before making this repository public; editing the file does not remove it from history.
-- State contains the Latitude token, the cluster token, the node password and the rendered iPXE scripts. It lives in HCP Terraform, so workspace membership counts as access to all four. Keep the workspace private.
-- The cluster VIP is on a public address. Restrict access to the Harvester UI and the join port at the firewall if the cluster is not a throwaway.
+- No credentials are stored in the repository. Pass the API token as `TF_VAR_latitudesh_auth_token`; `*.tfvars`, state files and `cloud.tf` are gitignored.
+- State contains the Latitude token, the cluster token, the node password and the rendered iPXE scripts. Keep it private whether it lives in a local state file or in an HCP Terraform workspace.
+- The validated HA design keeps the Harvester UI on the private VLAN behind the Tailscale router. A single node on default public networking serves the UI on its own public address. Restrict access to the Harvester UI and the join port at the firewall if the cluster is not a throwaway.
 
 ## File layout
 
 ```
-versions.tf        provider pins, HCP Terraform workspace
+versions.tf        Terraform and provider version pins
+cloud.tf.example   optional HCP Terraform backend configuration
 provider.tf        Latitude provider
 variables.tf       inputs and validation
 data.tf            plan lookup
@@ -199,3 +200,7 @@ outputs.tf         URLs, node addresses, console commands
 ipxe/              the boot script template
 scripts/           VIP wait and out-of-band helpers
 ```
+
+## License
+
+MIT. See [LICENSE](LICENSE).

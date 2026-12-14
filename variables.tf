@@ -4,7 +4,7 @@
 
 variable "latitudesh_auth_token" {
   type        = string
-  description = "Latitude.sh API token. Read it from the Keychain at apply time: TF_VAR_latitudesh_auth_token=\"$(security find-generic-password -s latitudesh -w)\""
+  description = "Latitude.sh API token. Pass it through the environment as TF_VAR_latitudesh_auth_token; never commit it."
   sensitive   = true
 
   validation {
@@ -242,7 +242,7 @@ variable "serial_console" {
 variable "install_automatic" {
   type        = bool
   default     = true
-  description = "Run the installer unattended. Forced off when management_interface_name is empty, because the interface name must be known for an unattended install."
+  description = "Run the installer unattended. Forced off when management_interface_names is empty, because the interface name must be known for an unattended install."
   nullable    = false
 }
 

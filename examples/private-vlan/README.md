@@ -20,9 +20,12 @@ Reference configuration for the design validated on 2026-11-24. It creates three
 
 ## Apply
 
+Set the required inputs in `terraform.tfvars`: `project_id`, `ssh_key_id`, `vlan_id`, `vlan_vid`, `ssh_public_key`, `cluster_token` and `node_password`. Pass the Latitude API token through the environment.
+
 ```sh
 terraform init
-TF_VAR_token="$(security find-generic-password -s latitudesh -w)" terraform apply
+export TF_VAR_token='<your-latitude-api-token>'
+terraform apply
 ```
 
 Nodes install unattended. The iPXE script sleeps 300 seconds first so the `latitudesh_vlan_assignment` exists on the switch before the installer configures the VLAN interface.

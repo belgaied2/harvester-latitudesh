@@ -1,16 +1,5 @@
 terraform {
-  # The workspace pins its own Terraform version for remote runs. This range
-  # keeps the local CLI usable too, which is what the Local execution mode
-  # requires.
   required_version = ">= 1.6.0"
-
-  cloud {
-    organization = "your-org"
-
-    workspaces {
-      name = "harvester-latitudesh"
-    }
-  }
 
   required_providers {
     latitudesh = {
@@ -24,11 +13,6 @@ terraform {
   }
 }
 
-# State lives in HCP Terraform, not on disk. It still contains the Latitude
-# token, the cluster token, the node password and the rendered iPXE scripts,
-# so workspace access is equivalent to holding those secrets.
-#
-# Execution mode matters more than the backend here. Local keeps `terraform
-# apply` on this machine, where the 45-minute VIP wait and both shell
-# provisioners run and can be watched. Remote moves them to HCP Terraform
-# workers and consumes the workspace's run allowance.
+# State contains the Latitude token, the cluster token, the node password and
+# the rendered iPXE scripts, so whatever backend you use, keep it private.
+# See the State section in README.md for the optional HCP Terraform setup.

@@ -95,7 +95,7 @@ kernel https://releases.rancher.com/harvester/v1.9.1/harvester-v1.9.1-vmlinuz-am
 initrd https://releases.rancher.com/harvester/v1.9.1/harvester-v1.9.1-initrd-amd64
 boot
 EOT
-  key           = trimspace(file(pathexpand("~/.ssh/id_ed25519.pub")))
+  key           = trimspace(var.ssh_public_key)
   join = {
     harv-2 = replace(replace(replace(local.join_template, "__IP__", "10.10.0.12"), "__HOST__", "harv-2"), "__KEY__", local.key)
     harv-3 = replace(replace(replace(local.join_template, "__IP__", "10.10.0.13"), "__HOST__", "harv-3"), "__KEY__", local.key)
